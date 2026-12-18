@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ОК-30 — Расчёт лопаток осевого компрессора 30 бар (привод ГТД)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="15" stroke="currentColor" stroke-width="1.5" opacity="0.4"/>
+            <path d="M18 5C21 10 21 14 18 18C15 14 15 10 18 5Z" fill="currentColor"/>
+            <path d="M31 18C26 21 22 21 18 18C22 15 26 15 31 18Z" fill="currentColor" opacity="0.85"/>
+            <path d="M18 31C15 26 15 22 18 18C21 22 21 26 18 31Z" fill="currentColor" opacity="0.7"/>
+            <path d="M5 18C10 15 14 15 18 18C14 21 10 21 5 18Z" fill="currentColor" opacity="0.85"/>
+            <circle cx="18" cy="18" r="3.5" fill="#0b111b" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">ОК-30 <span class="brand-tag">Turbomachinery Lab</span></div>
+          <div class="brand-sub">Осевой компрессор на 30 бар с приводом от турбовальной ГТД — аэродинамика, профилирование и прочность лопаток</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="healthBadge" class="status-pill ok">17/17 ступеней • НОРМА</span>
+        <button id="btnExportCSV" class="btn btn-ghost" title="Экспорт таблицы всех ступеней в CSV">CSV</button>
+        <button id="btnExportJSON" class="btn btn-ghost" title="Экспорт полного расчёта и координат профилей в JSON">JSON</button>
+        <button id="btnToggleSidebar" class="btn btn-ghost mobile-only">Параметры</button>
+      </div>
+    </header>
+
+    <!-- Presets Strip -->
+    <nav class="presets-bar" aria-label="Пресеты установок ГТД">
+      <span class="presets-label">Схема ГТД:</span>
+      <div id="presetButtons" class="preset-chips"></div>
+    </nav>
+
+    <div class="workspace">
+      <!-- Left Parameter Sidebar -->
+      <aside id="sidebar" class="sidebar">
+        <div class="sidebar-header">
+          <span>Исходные параметры</span>
+          <button id="btnReset" class="btn-link">Сброс</button>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-group-title">Архитектура тракта</div>
+          <div class="segmented" id="archToggle">
+            <button data-arch="single" class="seg-btn active">1 корпус</button>
+            <button data-arch="intercooled" class="seg-btn">2 корпуса + ПО</button>
+          </div>
+          <label class="ctrl-row">
+            <span>Проточная часть</span>
+            <select id="in_flowpath" class="select">
+              <option value="taper">Плавное сужение D_ср</option>
+              <option value="constMean">Постоянный D_ср</option>
+              <option value="constTip">Постоянный D_к</option>
+              <option value="constHub">Постоянный D_вт</option>
+            </select>
+          </label>
+          <label class="ctrl-row">
+            <span>Материал лопаток</span>
+            <select id="in_materialMode" class="select">
+              <option value="auto">Авто (ВТ6 → ЭИ961 → IN718)</option>
+              <option value="vt6">Только ВТ6 (титан)</option>
+              <option value="ei961">Только ЭИ961 (сталь)</option>
+              <option value="inconel718">Только Inconel 718</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-group-title">Термодинамика и привод ГТД</div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Давление выхода p₂*</span><b id="val_pOutBar">30.4 бар</b></div>
+            <input id="in_pOutBar" type="range" min="10" max="42" step="0.2" value="30.4" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Расход воздуха G</span><b id="val_massFlow">42 кг/с</b></div>
+            <input id="in_massFlow" type="range" min="18" max="110" step="1" value="42" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Давление входа p₁*</span><b id="val_p1Bar">1.013 бар</b></div>
+            <input id="in_p1Bar" type="range" min="0.8" max="2.5" step="0.01" value="1.01325" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Температура входа T₁*</span><b id="val_T1C">15 °C</b></div>
+            <input id="in_T1C" type="range" min="-30" max="45" step="1" value="15" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Мощность привода ГТД</span><b id="val_gtdAvailableMW">25.0 МВт</b></div>
+            <input id="in_gtdAvailableMW" type="range" min="10" max="75" step="0.5" value="25" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Политропич. КПД η_пол</span><b id="val_etaPol">0.895</b></div>
+            <input id="in_etaPol" type="range" min="0.82" max="0.93" step="0.005" value="0.895" />
+          </div>
+          <div id="icControls" class="hidden">
+            <div class="slider-item">
+              <div class="slider-head"><span>После охладителя T_ПО</span><b id="val_intercoolTempC">40 °C</b></div>
+              <input id="in_intercoolTempC" type="range" min="20" max="90" step="1" value="40" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Потери давл. в ПО Δp/p</span><b id="val_intercoolDp">3.0 %</b></div>
+              <input id="in_intercoolDp" type="range" min="0.01" max="0.08" step="0.005" value="0.03" />
+            </div>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-group-title">Кинематика и ступени</div>
+          <div class="slider-item">
+            <div class="slider-head"><span id="lbl_stagesLP">Число ступеней</span><b id="val_stagesLP">17</b></div>
+            <input id="in_stagesLP" type="range" min="5" max="22" step="1" value="17" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span id="lbl_rpmLP">Обороты n</span><b id="val_rpmLP">13 200 об/мин</b></div>
+            <input id="in_rpmLP" type="range" min="5000" max="18000" step="100" value="13200" />
+          </div>
+          <div id="hpControls" class="hidden">
+            <div class="slider-item">
+              <div class="slider-head"><span>Ступеней КВД</span><b id="val_stagesHP">8</b></div>
+              <input id="in_stagesHP" type="range" min="4" max="14" step="1" value="8" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Обороты КВД n_КВД</span><b id="val_rpmHP">15 200 об/мин</b></div>
+              <input id="in_rpmHP" type="range" min="8000" max="24000" step="100" value="15200" />
+            </div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Втулочное отн. d_вт/d_к</span><b id="val_inletDhubDtip">0.56</b></div>
+            <input id="in_inletDhubDtip" type="range" min="0.42" max="0.72" step="0.01" value="0.56" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Осевая ск. входа c_a1</span><b id="val_caIn">185 м/с</b></div>
+            <input id="in_caIn" type="range" min="130" max="225" step="1" value="185" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Осевая ск. выхода c_a2</span><b id="val_caOut">155 м/с</b></div>
+            <input id="in_caOut" type="range" min="110" max="195" step="1" value="155" />
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <div class="ctrl-group-title">Лопатки и профилирование</div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Реактивность R_m</span><b id="val_meanReaction">0.50</b></div>
+            <input id="in_meanReaction" type="range" min="0.42" max="0.70" step="0.01" value="0.50" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Закон закрутки n_v</span><b id="val_vortexExp">0.55</b></div>
+            <input id="in_vortexExp" type="range" min="0.0" max="1.0" step="0.05" value="0.55" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Удлинение вход λ₁</span><b id="val_aspectIn">2.00</b></div>
+            <input id="in_aspectIn" type="range" min="1.3" max="3.0" step="0.05" value="2.0" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Удлинение выход λ₂</span><b id="val_aspectOut">1.15</b></div>
+            <input id="in_aspectOut" type="range" min="0.8" max="2.0" step="0.05" value="1.15" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Целевой DF Либлайна</span><b id="val_targetDF">0.44</b></div>
+            <input id="in_targetDF" type="range" min="0.34" max="0.54" step="0.01" value="0.44" />
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main-content">
+        <!-- Preset Context + Warnings -->
+        <div id="presetDesc" class="preset-desc"></div>
+        <div id="warningsBox" class="warnings-box hidden"></div>
+
+        <!-- KPI Strip -->
+        <section class="kpi-grid" aria-label="Ключевые показатели расчёта">
+          <div class="kpi-card">
+            <div class="kpi-label">Давление выхода p₂* / π*</div>
+            <div class="kpi-val" id="kpi_pOut">30.40 <small>бар</small></div>
+            <div class="kpi-sub" id="kpi_pi">π* = 30.00 • ρ₂ = 12.6 кг/м³</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Мощность привода ГТД</div>
+            <div class="kpi-val" id="kpi_power">23.95 <small>МВт</small></div>
+            <div class="kpi-sub" id="kpi_powerSub">Запас ГТД: +4.2%</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Температура выхода T₂*</div>
+            <div class="kpi-val" id="kpi_tOut">552.0 <small>°C</small></div>
+            <div class="kpi-sub" id="kpi_eff">η_ад.экв = 83.4% • η_пол = 89.5%</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Ступеней и лопаток</div>
+            <div class="kpi-val" id="kpi_blades">17 <small>ступ.</small></div>
+            <div class="kpi-sub" id="kpi_bladesSub">РК: 1 101 • НА: 1 282 • m = 13.7 кг</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Осевая длина и тяга</div>
+            <div class="kpi-val" id="kpi_len">1.04 <small>м</small></div>
+            <div class="kpi-sub" id="kpi_thrust">F_ax = 59.3 кН • M = 17.3 кН·м</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Запас прочности / срыва</div>
+            <div class="kpi-val" id="kpi_sf">2.74 <small>n_т</small></div>
+            <div class="kpi-sub" id="kpi_aeroSub">min DH = 0.715 • max DF = 0.445</div>
+          </div>
+        </section>
+
+        <!-- Navigation Tabs -->
+        <div class="tabs-bar" role="tablist">
+          <button class="tab-btn active" data-tab="overview" role="tab">3D-ротор и тракт</button>
+          <button class="tab-btn" data-tab="stage" role="tab">Лопатки и треугольники</button>
+          <button class="tab-btn" data-tab="charts" role="tab">Графики, Кэмпбелл и карта</button>
+          <button class="tab-btn" data-tab="table" role="tab">Таблица всех ступеней</button>
+          <button class="tab-btn" data-tab="theory" role="tab">Методика и формулы</button>
+        </div>
+
+        <!-- TAB 1: 3D ROTOR + MERIDIONAL -->
+        <section id="tab-overview" class="tab-panel active">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Интерактивная 3D-модель осевого компрессора</h2>
+                <p class="panel-note">Тяните мышью для вращения, колесо — масштаб. Лопатки построены по реальным 5-сечным профилям NACA-65 / DCA с закруткой.</p>
+              </div>
+              <div class="viewer-controls">
+                <div class="segmented sm" id="viewMode3D">
+                  <button data-mode="full" class="seg-btn active">Весь ротор</button>
+                  <button data-mode="stage" class="seg-btn">Ступень</button>
+                  <button data-mode="blade" class="seg-btn">1 лопатка</button>
+                </div>
+                <div class="segmented sm" id="colorMode3D">
+                  <button data-color="material" class="seg-btn active">Материал</button>
+                  <button data-color="stress" class="seg-btn">σ МПа</button>
+                  <button data-color="temp" class="seg-btn">T °C</button>
+                  <button data-color="mach" class="seg-btn">Мах</button>
+                </div>
+                <button id="btnSpin3D" class="btn btn-sm active">Вращение</button>
+                <button id="btnCutaway3D" class="btn btn-sm active">Кожух</button>
+                <button id="btnReset3D" class="btn btn-sm">Вид</button>
+              </div>
+            </div>
+            <div class="canvas-wrap tall">
+              <canvas id="canvas3D"></canvas>
+              <div id="legend3D" class="canvas-legend"></div>
+              <div id="hud3D" class="canvas-hud"></div>
+            </div>
+            <div class="stage-strip-wrap">
+              <span class="strip-label">Выбор ступени:</span>
+              <div id="stageStripOverview" class="stage-strip"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Меридиональное сечение проточной части</h2>
+                <p class="panel-note">Кликните по любой ступени для детального просмотра её профиля, треугольников скоростей и прочности.</p>
+              </div>
+              <div class="mat-legend">
+                <span><i style="background:#6ec6ff"></i>ВТ6 (титан)</span>
+                <span><i style="background:#b0bec5"></i>ЭИ961 (сталь)</span>
+                <span><i style="background:#f5b971"></i>Inconel 718</span>
+                <span><i style="background:#38bdf8;opacity:.45"></i>НА / ВА</span>
+              </div>
+            </div>
+            <div class="canvas-wrap medium">
+              <canvas id="canvasMeridional"></canvas>
+              <div id="tipMeridional" class="chart-tooltip hidden"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: STAGE BLADE PROFILE & VELOCITY TRIANGLES -->
+        <section id="tab-stage" class="tab-panel">
+          <div class="stage-toolbar">
+            <div class="stage-nav">
+              <button id="btnPrevStage" class="btn btn-sm">◀</button>
+              <div class="stage-title-box">
+                <strong id="stTitle">Ступень 1</strong>
+                <span id="stSubtitle">ВТ6 • DCA • p = 1.01 → 1.38 бар</span>
+              </div>
+              <button id="btnNextStage" class="btn btn-sm">▶</button>
+            </div>
+            <div id="stageStripDetail" class="stage-strip compact"></div>
+            <div class="span-selector">
+              <span>Сечение:</span>
+              <div class="segmented sm" id="spanButtons">
+                <button data-span="0" class="seg-btn">0%</button>
+                <button data-span="1" class="seg-btn">25%</button>
+                <button data-span="2" class="seg-btn active">50%</button>
+                <button data-span="3" class="seg-btn">75%</button>
+                <button data-span="4" class="seg-btn">100%</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Треугольники скоростей (вход 1 и выход 2)</h2>
+                  <p class="panel-note">Углы отсчитываются от осевого направления z. Проверка Эйлера: l_u = u·(c_u2 − c_u1).</p>
+                </div>
+                <span id="eulerBadge" class="badge-mono">l_u = Δh*</span>
+              </div>
+              <div class="canvas-wrap chart-lg">
+                <canvas id="canvasTriangles"></canvas>
+              </div>
+              <div id="triMetrics" class="mini-stats"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Решётка профилей и геометрия лопатки</h2>
+                  <p class="panel-note" id="foilNote">Рабочее колесо (РК) — углы установки γ, изгиба θ и отставания δ по Картеру.</p>
+                </div>
+                <div class="viewer-controls">
+                  <div class="segmented sm" id="rowToggle">
+                    <button data-row="rotor" class="seg-btn active">РК</button>
+                    <button data-row="stator" class="seg-btn">НА</button>
+                  </div>
+                  <button id="btnDownloadFoilCSV" class="btn btn-sm">CSV координат</button>
+                </div>
+              </div>
+              <div class="canvas-wrap chart-lg">
+                <canvas id="canvasCascade"></canvas>
+              </div>
+              <div id="foilMetrics" class="mini-stats"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Радиальная закрутка профилей (0% → 100% высоты)</h2>
+                  <p class="panel-note">Наложение 5 расчётных сечений вдоль высоты лопатки РК (закон управляемого вихря).</p>
+                </div>
+                <span id="twistBadge" class="badge-mono">Δγ = 0.0°</span>
+              </div>
+              <div class="canvas-wrap chart-md">
+                <canvas id="canvasTwist"></canvas>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Сводка по сечениям выбранной ступени</h2>
+                  <p class="panel-note">Аэродинамика, углы металла и интегральные моменты инерции полигона сечения.</p>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table compact" id="sectionsTable">
+                  <thead>
+                    <tr>
+                      <th>Сечение</th>
+                      <th>r, мм</th>
+                      <th>u, м/с</th>
+                      <th>β₁ / β₂, °</th>
+                      <th>γ, °</th>
+                      <th>θ / δ, °</th>
+                      <th>t/b, %</th>
+                      <th>M_w1</th>
+                      <th>R</th>
+                      <th>DF</th>
+                      <th>A, мм²</th>
+                      <th>W_min, мм³</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: CHARTS, STRESS, CAMPBELL, MAP -->
+        <section id="tab-charts" class="tab-panel">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Давление p* и температура T* по ступеням</h2>
+                  <p class="panel-note">С учётом реальной теплоёмкости сухого воздуха c_p(T) и пром. охлаждения (если включено).</p>
+                </div>
+              </div>
+              <div class="canvas-wrap chart-md">
+                <canvas id="canvasPT"></canvas>
+                <div id="tipPT" class="chart-tooltip hidden"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Критерии устойчивости: DH, DF и M_w1,к</h2>
+                  <p class="panel-note">Нормы: де Халлер DH ≥ 0.70, диффузорность Либлайна DF ≤ 0.55.</p>
+                </div>
+              </div>
+              <div class="canvas-wrap chart-md">
+                <canvas id="canvasAero"></canvas>
+                <div id="tipAero" class="chart-tooltip hidden"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Напряжения в корне и предел текучести σ₀.₂(T)</h2>
+                  <p class="panel-note">Численное интегрирование центробежной силы + изгиб газовой нагрузкой.</p>
+                </div>
+              </div>
+              <div class="canvas-wrap chart-md">
+                <canvas id="canvasStress"></canvas>
+                <div id="tipStress" class="chart-tooltip hidden"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Эпюра напряжений по высоте лопатки</h2>
+                  <p class="panel-note" id="spanStressNote">Выбранная ступень: центробежное σ_ц, изгибное σ_изг и суммарное σ_общ.</p>
+                </div>
+              </div>
+              <div class="canvas-wrap chart-md">
+                <canvas id="canvasSpanStress"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Диаграмма Кэмпбелла (выбранная ступень)</h2>
+                  <p class="panel-note" id="campbellNote">1-я изгибная собственная частота f₁(n) с поправкой Саутвелла и гармоники возбуждения.</p>
+                </div>
+              </div>
+              <div class="canvas-wrap chart-md">
+                <canvas id="canvasCampbell"></canvas>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Напорная характеристика (карта компрессора)</h2>
+                  <p class="panel-note" id="mapNote">Оценочная карта подобия для линий 70%–105% оборотов, граница помпажа и рабочая линия.</p>
+                </div>
+              </div>
+              <div class="canvas-wrap chart-md">
+                <canvas id="canvasMap"></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: FULL TABLE -->
+        <section id="tab-table" class="tab-panel">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Полная расчётная таблица всех ступеней</h2>
+                <p class="panel-note">Нажмите на строку ступени, чтобы открыть её профили и треугольники скоростей.</p>
+              </div>
+              <div class="viewer-controls">
+                <button id="btnExportCSV2" class="btn btn-sm">Скачать CSV</button>
+              </div>
+            </div>
+            <div class="table-scroll tall-table">
+              <table class="data-table" id="stagesTable">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Корпус</th>
+                    <th>p₁*→p₂*, бар</th>
+                    <th>π_i*</th>
+                    <th>T₂*, °C</th>
+                    <th>h_РК, мм</th>
+                    <th>D_ср, мм</th>
+                    <th>u_m, м/с</th>
+                    <th>z_РК / z_НА</th>
+                    <th>b_РК, мм</th>
+                    <th>σ_г</th>
+                    <th>λ</th>
+                    <th>α₁ / α₂, °</th>
+                    <th>β₁ / β₂, °</th>
+                    <th>Δγ, °</th>
+                    <th>R_m</th>
+                    <th>DH Р/С</th>
+                    <th>DF Р/С</th>
+                    <th>M_w1,к</th>
+                    <th>Re×10⁵</th>
+                    <th>Материал</th>
+                    <th>σ_ц</th>
+                    <th>σ_изг</th>
+                    <th>σ_общ</th>
+                    <th>n_т</th>
+                    <th>n_уст</th>
+                    <th>f₁, Гц</th>
+                    <th>Статус</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: METHODOLOGY & FORMULAS -->
+        <section id="tab-theory" class="tab-panel">
+          <div class="panel theory-panel">
+            <h2>Методика расчёта и физические допущения</h2>
+            <p class="panel-note">Все вычисления выполняются в браузере (и верифицированы автономным скриптом <code>verify.js</code> в Node.js) без упрощённого «постоянного k = 1.4».</p>
+
+            <div class="theory-grid">
+              <div class="theory-card">
+                <h3>1. Термодинамика реального газа (сухой воздух)</h3>
+                <p>Теплоёмкость <code>c_p(T)</code> задаётся полиномом 4-й степени по данным NIST/VDI (200–1200 K, погрешность ≤ 0.12%). Энтальпия <code>h(T)</code> и энтропийная функция <code>φ(T)</code> интегрируются аналитически:</p>
+                <div class="formula">c_p(T) = 1045.03 − 0.3824·T + 1.008×10⁻³·T² − 6.777×10⁻⁷·T³ + 1.486×10⁻¹⁰·T⁴</div>
+                <div class="formula">φ(T₂) − φ(T₁) = (R / η_пол) · ln(p₂* / p₁*)</div>
+                <p>Температура <code>T₂*</code> находится методом Ньютона–Рафсона. Вязкость <code>μ(T)</code> — по формуле Сазерленда.</p>
+              </div>
+
+              <div class="theory-card">
+                <h3>2. Уравнение Эйлера и треугольники скоростей</h3>
+                <p>Углы потока отсчитываются от осевого направления. Для каждой ступени с учётом коэффициента загромождения погранслоем (0.985 → 0.930):</p>
+                <div class="formula">l_u = h(T₂*) − h(T₁*) = u_m · (c_u2 − c_u1), &nbsp; ψ = l_u / u_m²</div>
+                <div class="formula">R_m = 1 − (c_u1 + c_u2) / (2·u_m), &nbsp; w_u = c_u − u_m</div>
+                <p>При выпрямлении потока на выходе корпуса в 0°, если однорядный НА превышает DF &gt; 0.48, автоматически назначается двухрядный выпрямляющий аппарат (2× ВА).</p>
+              </div>
+
+              <div class="theory-card">
+                <h3>3. Критерии устойчивости и профилирование</h3>
+                <div class="formula">DH = w₂ / w₁ ≥ 0.70, &nbsp; DF = 1 − w₂/w₁ + |Δw_u| / (2·σ·w₁) ≤ 0.55</div>
+                <div class="formula">δ = (0.23 + 0.002·β₂°) · θ / √σ &nbsp; (правило Картера)</div>
+                <p>При <code>M_w1 &gt; 0.84</code> (трансзвуковые ступени) применяется профиль <strong>DCA</strong> (двойная круговая дуга); при меньших Махах — <strong>NACA-65</strong>. Числа лопаток РК и НА выбираются взаимно простыми для подавления резонансов.</p>
+              </div>
+
+              <div class="theory-card">
+                <h3>4. Закрутка и прочность лопаток</h3>
+                <p>Радиальное распределение закрутки строится по закону управляемого вихря <code>c_u(r) = c_u,m · (r_m / r)^n_v</code> в 5 сечениях (0, 25, 50, 75, 100%).</p>
+                <div class="formula">σ_ц(r) = (ρ_мат · ω² / A(r)) · ∫ A(ξ)·ξ dξ &nbsp; (24 слоя)</div>
+                <div class="formula">1 / n_уст = K_σ·σ_a / σ_−1(T) + σ_общ / σ_в(T) &nbsp; (Гудман)</div>
+                <p>Площадь <code>A</code>, моменты инерции <code>I_min, I_max</code> и моменты сопротивления <code>W_min, W_max</code> вычисляются прямым интегрированием замкнутого полигона профиля.</p>
+              </div>
+
+              <div class="theory-card">
+                <h3>5. Вибрация и диаграмма Кэмпбелла</h3>
+                <p>Первая изгибная собственная частота консольной лопатки с учётом сужения и центробежного ужесточения Саутвелла:</p>
+                <div class="formula">f₁,₀ = (3.516 / (2π·h²)) · √(E(T)·I_min / (ρ_мат·A)) · k_tap</div>
+                <div class="formula">f₁(n) = √(f₁,₀² + B_s · (n / 60)²), &nbsp; B_s = 1 + 1.5·(r_вт / h)</div>
+              </div>
+
+              <div class="theory-card">
+                <h3>6. Сравнение: 1 корпус vs пром. охлаждение</h3>
+                <div id="compareBox" class="compare-box"></div>
+                <p class="disclaimer"><strong>Важное инженерное ограничение:</strong> это эскизно-технический 1D/quasi-3D расчёт (meanline + управляемый вихрь + балочная прочность). Перед изготовлением реальных лопаток обязательны вязкий 3D CFD-расчёт, 3D МКЭ-прочность диска/замков (ёлочный / ласточкин хвост), расчёт флаттера и испытания на помпаж.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="solver.js"></script>
+  <script src="viz3d.js"></script>
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
